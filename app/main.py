@@ -14,18 +14,33 @@ def decode_bencode(bencoded_value):
         if first_colon_index == -1:
             raise ValueError("Invalid encoded value")
         return bencoded_value[first_colon_index+1:]
+    elif bencoded_value.startswith(b"i") and bencoded_value.endswith(b"e"):
+        # This is a bencoded integer, e.g., "i42e"
+        integer_value = bencoded_value[1:-1]
+        try:
+            return int(integer_value)
+        except ValueError:
+            raise ValueError("Invalid integer value in bencoded data")
     else:
         raise NotImplementedError("Only strings are supported at the moment")
 
 
 def main():
+
+    
+    if len(sys.argv) < 1:
+        print("Usage: python main.py <command> [args]", file=sys.stderr)
+        sys.exit(1)
+    
     command = sys.argv[1]
 
     # You can use print statements as follows for debugging, they'll be visible when running tests.
     print("Logs from your program will appear here!", file=sys.stderr)
 
+
     if command == "decode":
         bencoded_value = sys.argv[2].encode()
+        print(f"Decoding bencoded value: {bencoded_value}")
 
         # json.dumps() can't handle bytes, but bencoded "strings" need to be
         # bytestrings since they might contain non utf-8 characters.
@@ -34,7 +49,6 @@ def main():
         def bytes_to_str(data):
             if isinstance(data, bytes):
                 return data.decode()
-
             raise TypeError(f"Type not serializable: {type(data)}")
 
         # Uncomment this block to pass the first stage
