@@ -40,7 +40,6 @@ def main():
 
     if command == "decode":
         bencoded_value = sys.argv[2].encode()
-        print(f"Decoding bencoded value: {bencoded_value}")
 
         # json.dumps() can't handle bytes, but bencoded "strings" need to be
         # bytestrings since they might contain non utf-8 characters.
