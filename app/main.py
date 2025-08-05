@@ -27,7 +27,7 @@ def decode_bencode(bencoded_value , index = 0):
         try:
             return int(integer_value) , end_index + 1
         except ValueError:
-            raise ValueError("Invalid integer value in bencoded data")
+            raise ValueError(f"Invalid integer value in bencoded data at index {index}")
     elif bencoded_value[index:index+1].isdigit():
         # This is a bencoded string, e.g., "5:hello"
         first_colon_index = bencoded_value.index(b":", index)
@@ -35,8 +35,8 @@ def decode_bencode(bencoded_value , index = 0):
         start_index = first_colon_index + 1
         end_index = start_index + length
         if end_index > len(bencoded_value):
-            raise ValueError("Invalid bencoded string length")
-        return bencoded_value[start_index:end_index], end_index
+            raise ValueError(f"Invalid bencoded string length at index {index}")
+        return bencoded_value[start_index:end_index].decode(), end_index
     elif bencoded_value[index:index+1] == b"l":
         # This is a bencoded list, e.g., "l5:hello5:worlde"
         index += 1
@@ -45,6 +45,18 @@ def decode_bencode(bencoded_value , index = 0):
             item, index = decode_bencode(bencoded_value, index)
             result.append(item)
             
+        return result, index + 1
+    elif bencoded_value[index:index+1] == b"d":
+        # This is a bencoded dictionary, e.g., "d3:foo3:bar3:baz3:quxe"
+        index += 1
+        result = {}
+        while bencoded_value[index:index+1] != b"e":
+            key, index = decode_bencode(bencoded_value, index)
+            # if not isinstance(key, bytes):
+            #     raise ValueError(f"Invalid bencoded dictionary key at index {index}")
+            # print(f"key: {key}")  # Debugging output
+            value, index = decode_bencode(bencoded_value, index)
+            result[key] = value
         return result, index + 1
 #
 
@@ -96,7 +108,7 @@ def decode_bencode(bencoded_value , index = 0):
                 current_item += bytes([byte])
         return items
     else:
-        raise NotImplementedError("not implemented for this type of bencoded value")
+        raise NotImplementedError(f"not implemented for this type of bencoded value at index {index}: {bencoded_value[index:index+10]}...")
 
 
 def main():
