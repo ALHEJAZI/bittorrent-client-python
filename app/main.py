@@ -35,7 +35,7 @@ def decode_bencode(bencoded_value , index = 0):
         end_index = start_index + length
         if end_index > len(bencoded_value):
             raise ValueError(f"Invalid bencoded string length at index {index}")
-        return bencoded_value[start_index:end_index].decode(), end_index
+        return bencoded_value[start_index:end_index], end_index
     elif bencoded_value[index:index+1] == b"l":
         # This is a bencoded list, e.g., "l5:hello5:worlde"
         index += 1
@@ -142,11 +142,11 @@ def parse_torrent_info_from_file(torrent_file_path):
         # Extract the 'info' dictionary
         try:
             # pass
-            info_dict = decoded_data['info']
+            info_dict = decoded_data[b'info']
         except KeyError:
             raise ValueError("The torrent file does not contain the 'info' key.")
-        tracker_url = decoded_data['announce']
-        file_length = decoded_data['info']['length']
+        tracker_url = decoded_data[b'announce']
+        file_length = decoded_data[b'info'][b'length']
         print(f"Tracker URL: {tracker_url}", file=sys.stderr)
         print(f"Length: {file_length}", file=sys.stderr)
     except (FileNotFoundError, ValueError) as e:
@@ -163,8 +163,7 @@ def main():
 
     # You can use print statements as follows for debugging, they'll be visible when running tests.
     print("Logs from your program will appear here!", file=sys.stderr)
-
-
+    
     if command == "decode":
         bencoded_value= sys.argv[2].encode()
         # json.dumps() can't handle bytes, but bencoded "strings" need to be
@@ -176,7 +175,9 @@ def main():
                 return data.decode()
             raise TypeError(f"Type not serializable: {type(data)}")
         # Uncomment this block to pass the first stage
-        print(json.dumps((decode_bencode(bencoded_value))[0], default=bytes_to_str))
+        # print(json.dumps((decode_bencode(bencoded_value))[0], default=bytes_to_str))
+        print(decode_bencode(bencoded_value)[0])
+        
     elif command == "info":
         if len(sys.argv) < 3:
             print("Usage: python main.py info <torrent_file_path>", file=sys.stderr)
