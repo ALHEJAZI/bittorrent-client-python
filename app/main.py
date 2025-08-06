@@ -18,7 +18,6 @@ def decode_bencode(bencoded_value , index = 0):
     Raises:
         ValueError: If the bencoded value is invalid.
     """
-
     if bencoded_value[index:index+1] == b"i":
         # This is a bencoded integer, e.g., "i42e"
         index += 1
@@ -111,9 +110,51 @@ def decode_bencode(bencoded_value , index = 0):
         raise NotImplementedError(f"not implemented for this type of bencoded value at index {index}: {bencoded_value[index:index+10]}...")
 
 
-def main():
+def parse_torrent_info_from_file(torrent_file_path):
+    """Parse the torrent info from a .torrent file.
+    Args:
+        torrent_file_path (str): The path to the .torrent file.
+    Returns:
+        dict: The parsed torrent info.
+    """
+    # Detials:
+        # Torrent files contain raw bytes, not just text. Some of these bytes are not valid UTF-8 characters.
+        # The bencoded data in torrent files is structured as a dictionary with an "info" key that contains the actual torrent metadata.
+        # If you open the file in text mode ('r'), Python will try to interpret the bytes as text and will fail with a UnicodeDecodeError.
+    # Detials:
+        # The 'with' statement ensures the file is automatically closed even if errors occur.
+        # The bencoded data is a binary format, so we read the file in binary mode ('rb').
+    try:
+        with open(torrent_file_path, "rb") as f:
+                bencoded_data = f.read()
+                
+        # Decode the bencoded data
+        decoded_data, _ = decode_bencode(bencoded_data)
+        # Details:
+            # to access the 'announce' key, you must use b'announce', not 'announce' cause the keys in bencoded dictionaries are bytes, not strings.
+            # To print it as normal text, we must decode it from bytes to a string.
+            # UTF-8 is the standard and safe choice for decoding.
+        
+        # info_dict = decoded_data[b'info']
+        # print(f"Decoded Data: {decoded_data[b'announce']}", file=sys.stderr)
 
-    # print([[] , [] , []])
+        # print(f"Decoded Data: {type(decoded_data)}", file=sys.stderr)
+        # Extract the 'info' dictionary
+        try:
+            # pass
+            info_dict = decoded_data['info']
+        except KeyError:
+            raise ValueError("The torrent file does not contain the 'info' key.")
+        tracker_url = decoded_data['announce']
+        file_length = decoded_data['info']['length']
+        print(f"Tracker URL: {tracker_url}", file=sys.stderr)
+        print(f"Length: {file_length}", file=sys.stderr)
+    except (FileNotFoundError, ValueError) as e:
+        print(f"Error reading or parsing the torrent file: {e}", file=sys.stderr)
+        return None
+
+
+def main():
     if len(sys.argv) < 1:
         print("Usage: python main.py <command> [args]", file=sys.stderr)
         sys.exit(1)
@@ -126,7 +167,6 @@ def main():
 
     if command == "decode":
         bencoded_value= sys.argv[2].encode()
-
         # json.dumps() can't handle bytes, but bencoded "strings" need to be
         # bytestrings since they might contain non utf-8 characters.
         #
@@ -135,10 +175,14 @@ def main():
             if isinstance(data, bytes):
                 return data.decode()
             raise TypeError(f"Type not serializable: {type(data)}")
-
         # Uncomment this block to pass the first stage
-        
         print(json.dumps((decode_bencode(bencoded_value))[0], default=bytes_to_str))
+    elif command == "info":
+        if len(sys.argv) < 3:
+            print("Usage: python main.py info <torrent_file_path>", file=sys.stderr)
+            sys.exit(1)
+        torrent_file_path = sys.argv[2]
+        parse_torrent_info_from_file(torrent_file_path)
     else:
         raise NotImplementedError(f"Unknown command {command}")
 
