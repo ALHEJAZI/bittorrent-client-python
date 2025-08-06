@@ -145,7 +145,7 @@ def parse_torrent_info_from_file(torrent_file_path):
             info_dict = decoded_data[b'info']
         except KeyError:
             raise ValueError("The torrent file does not contain the 'info' key.")
-        tracker_url = decoded_data[b'announce']
+        tracker_url = decoded_data[b'announce'].decode('utf-8')
         file_length = decoded_data[b'info'][b'length']
         print(f"Tracker URL: {tracker_url}", file=sys.stderr)
         print(f"Length: {file_length}", file=sys.stderr)
@@ -163,7 +163,7 @@ def main():
 
     # You can use print statements as follows for debugging, they'll be visible when running tests.
     print("Logs from your program will appear here!", file=sys.stderr)
-    
+
     if command == "decode":
         bencoded_value= sys.argv[2].encode()
         # json.dumps() can't handle bytes, but bencoded "strings" need to be
