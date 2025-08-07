@@ -1,5 +1,6 @@
 import json
 import sys
+import hashlib
 
 # import bencodepy #- available if you need it!
 import requests #- available if you need it!
@@ -135,6 +136,36 @@ def decode_bencode(bencoded_value , index = 0):
         raise NotImplementedError(f"not implemented for this type of bencoded value at index {index}: {bencoded_value[index:index+10]}...")
 
 
+
+
+
+# A function to bencode data, the inverse of your decoder
+def encode_bencode(data):
+    """Encode data into bencoded format.
+    Args:
+        data (str, int, bytes, list, dict): The data to encode.
+    Returns:
+        bytes: The bencoded data.
+    Raises:
+        TypeError: If the data type is not supported.   
+    """
+    if isinstance(data, int):
+        return f"i{data}e".encode()
+    elif isinstance(data, bytes):
+        return f"{len(data)}:".encode() + data
+    elif isinstance(data, list):
+        encoded_list = b"".join([encode_bencode(item) for item in data])
+        return b"l" + encoded_list + b"e"
+    elif isinstance(data, dict):
+        # Keys must be sorted! This is a critical rule.
+        encoded_dict = b""
+        for key in sorted(data.keys()):
+            encoded_dict += encode_bencode(key)
+            encoded_dict += encode_bencode(data[key])
+        return b"d" + encoded_dict + b"e"
+    else:
+        raise TypeError(f"Unsupported type: {type(data)}")
+
 def parse_torrent_info_from_file(torrent_file_path):
     """Parse the torrent info from a .torrent file.
     Args:
@@ -172,10 +203,17 @@ def parse_torrent_info_from_file(torrent_file_path):
             raise ValueError("The torrent file does not contain the 'info' key.")
         tracker_url = decoded_data[b'announce'].decode('utf-8')
         file_length = decoded_data[b'info'][b'length']
-        info_hash = decoded_data[b'info'][b'pieces']
+        # get the info hash
+        # The info hash is a SHA-1 hash of the bencoded 'info' dictionary
+        info_dict = decoded_data[b'info']
+        bencoded_info = encode_bencode(info_dict)
+        hash_object = hashlib.sha1(bencoded_info)
+        info_hash = hash_object.hexdigest()
+        #
+
         print(f"Tracker URL: {tracker_url}")
         print(f"Length: {file_length}")
-        print(f"Info Hash: {info_hash.hex()}")
+        print(f"Info Hash: {info_hash}")
 
     except (FileNotFoundError, ValueError) as e:
         print(f"Error reading or parsing the torrent file: {e}", file=sys.stderr)
