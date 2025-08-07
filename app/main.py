@@ -211,12 +211,17 @@ def parse_torrent_info_from_file(torrent_file_path):
         info_hash = hash_object.hexdigest()
         #
         # piece_length = decoded_data
+        piece_hashes = [(decoded_data[b'info'][b'pieces'])[i : i + 20] for i in range(0, len((decoded_data[b'info'][b'pieces'])), 20)]
+        piece_hashes_str = ""
+        for piece_hash in piece_hashes:
+            piece_hashes_str += piece_hash.hex() + "\n"
 
         print(f"Tracker URL: {tracker_url}")
         print(f"Length: {file_length}")
         print(f"Info Hash: {info_hash}")
         print(f"Piece Length: {decoded_data[b'info'][b'piece length']}")
-        print(f"Piece Hashes: {(hashlib.sha1(decoded_data[b'info'][b'pieces'])).hexdigest()}" )
+        print(f"Piece Hashes: {piece_hashes_str}" )
+        # print(decoded_data)
 
     except (FileNotFoundError, ValueError) as e:
         print(f"Error reading or parsing the torrent file: {e}", file=sys.stderr)
