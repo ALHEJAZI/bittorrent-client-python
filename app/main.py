@@ -172,8 +172,11 @@ def parse_torrent_info_from_file(torrent_file_path):
             raise ValueError("The torrent file does not contain the 'info' key.")
         tracker_url = decoded_data[b'announce'].decode('utf-8')
         file_length = decoded_data[b'info'][b'length']
+        info_hash = decoded_data[b'info'][b'pieces']
         print(f"Tracker URL: {tracker_url}")
         print(f"Length: {file_length}")
+        print(f"Info Hash: {info_hash.hex()}")
+
     except (FileNotFoundError, ValueError) as e:
         print(f"Error reading or parsing the torrent file: {e}", file=sys.stderr)
         return None
