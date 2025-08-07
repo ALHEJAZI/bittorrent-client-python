@@ -397,12 +397,16 @@ def main():
         get_torrent_info_from_tracker(torrent_file_path)
 
     elif command == "handshake":
-        if len(sys.argv) < 5:
-            print("Usage: python main.py handshake <peer_ip> <peer_port> <torrent_file_path>", file=sys.stderr)
+        if len(sys.argv) < 4:
+            print("Usage: python main.py handshake <peer_ip> <peer_port>:<torrent_file_path>", file=sys.stderr)
             sys.exit(1)
-        peer_ip = sys.argv[2]
-        peer_port = int(sys.argv[3])
-        torrent_file_path = sys.argv[4]
+        torrent_file_path = sys.argv[2]
+        peer_info = sys.argv[3].split(":")
+        if len(peer_info) != 2:
+            print("Usage: python main.py handshake <peer_ip> <peer_port>:<torrent_file_path>", file=sys.stderr)
+            sys.exit(1)
+        peer_ip = peer_info[0]
+        peer_port = int(peer_info[1])
         
         torrent_info = parse_torrent_info_from_file(torrent_file_path)
         if torrent_info is None:
