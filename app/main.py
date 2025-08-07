@@ -210,7 +210,6 @@ def parse_torrent_info_from_file(torrent_file_path):
         info_dict = decoded_data[b'info']
         bencoded_info = encode_bencode(info_dict)
         hash_object = hashlib.sha1(bencoded_info)
-        info_hash = hash_object.hexdigest()
         #
         # piece_length = decoded_data
         piece_hashes = [(decoded_data[b'info'][b'pieces'])[i : i + 20] for i in range(0, len((decoded_data[b'info'][b'pieces'])), 20)]
@@ -218,16 +217,12 @@ def parse_torrent_info_from_file(torrent_file_path):
         for piece_hash in piece_hashes:
             piece_hashes_str += piece_hash.hex() + "\n"
 
-        # print(f"Tracker URL: {tracker_url}")
-        # print(f"Length: {file_length}")
-        # print(f"Info Hash: {info_hash}")
-        # print(f"Piece Length: {decoded_data[b'info'][b'piece length']}")
-        # print(f"Piece Hashes: {piece_hashes_str}")
-
         return {
             "tracker_url": tracker_url,
             "length": file_length,
             "info_hash": hash_object.digest(),
+            "piece_length": decoded_data[b'info'][b'piece length'],
+            "piece_hashes": piece_hashes,
         }
         # print(decoded_data)
 
@@ -331,8 +326,18 @@ def main():
             print("Usage: python main.py info <torrent_file_path>", file=sys.stderr)
             sys.exit(1)
         torrent_file_path = sys.argv[2]
-        parse_torrent_info_from_file(torrent_file_path)
+        torrent_info_from_file = parse_torrent_info_from_file(torrent_file_path)
 
+        print(f"Tracker URL: {torrent_info_from_file['tracker_url']}")
+        print(f"Length: {torrent_info_from_file['length']}")
+        print(f"Info Hash: {torrent_info_from_file['info_hash'].hex()}")
+        print(f"Piece Length: {torrent_info_from_file['piece_length']}")
+        piece_hashes = torrent_info_from_file['piece_hashes']
+        piece_hashes_str = ""
+        for piece_hash in piece_hashes:
+            piece_hashes_str += piece_hash.hex() + "\n"
+        print(f"Piece Hashes:\n{piece_hashes_str}", end='')
+        
     elif command == "peers":
         if len(sys.argv) < 3:
             print("Usage: python main.py peers <torrent_file_path>", file=sys.stderr)
