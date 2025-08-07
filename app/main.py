@@ -231,7 +231,6 @@ def parse_torrent_info_from_file(torrent_file_path):
         return None
 
 
-
 def get_torrent_info_from_tracker(torrent_file_path):
     """Get torrent info from the tracker.
     Args:
@@ -297,6 +296,58 @@ def get_torrent_info_from_tracker(torrent_file_path):
     #     "status": "success",
     # }
 
+
+
+def perform_handshake(peer_ip, peer_port, info_hash, peer_id):
+    """Perform a handshake with the peer.
+    Args:
+        peer_ip (str): The IP address of the peer.
+        peer_port (int): The port of the peer.
+        info_hash (bytes): The info hash of the torrent.
+        peer_id (bytes): The peer ID.
+    Returns:
+        Returns the peer's ID if successful, otherwise None.
+        bool: True if the handshake was successful, False otherwise.
+    """
+    # Create a socket and connect to the peer
+
+    try:
+        # 1. Establish TCP connection
+        # The 'with' statement handles the try...finally for you
+        with socket.create_connection((peer_ip, peer_port), timeout=5) as sock:
+            # 2. Construct and send our handshake message
+            # Handshake format: pstrlen + pstr + reserved + info_hash + peer_id
+            handshake_message = (
+                b'\x13' + # Length of the protocol string (19 bytes)
+                b'BitTorrent protocol' + # Protocol string
+                b'\x00\x00\x00\x00\x00\x00\x00\x00' + # Reserved bytes (8 bytes) for future use
+                info_hash + # 20-byte info hash
+                peer_id # 20-byte peer ID
+            )
+            sock.sendall(handshake_message)
+            # 3. Receive the peer's handshake response (must be 68 bytes)
+            peer_response = sock.recv(68)
+            if len(peer_response) < 68:
+                print("Handshake response was too short.")
+                return None
+            
+            # 4. Validate the response
+            # The info_hash starts at byte 28 (1 + 19 + 8) and is 20 bytes long
+            response_info_hash = peer_response[28:48]
+            if response_info_hash != info_hash:
+                print("Peer returned a different info_hash. Dropping connection.")
+                return None  
+            # The peer's ID is the last 20 bytes
+            response_peer_id = peer_response[48:68]
+
+            print(f"Handshake successful with peer {peer_ip}:{peer_port}")
+            return response_peer_id
+
+    except ImportError:
+        print("The 'socket' module is not available. Please ensure you are running this in an environment that supports sockets.", file=sys.stderr)
+        return False
+
+
 def main():
     if len(sys.argv) < 1:
         print("Usage: python main.py <command> [args]", file=sys.stderr)
@@ -344,6 +395,24 @@ def main():
             sys.exit(1)
         torrent_file_path = sys.argv[2]
         get_torrent_info_from_tracker(torrent_file_path)
+
+    elif command == "handshake":
+        if len(sys.argv) < 5:
+            print("Usage: python main.py handshake <peer_ip> <peer_port> <torrent_file_path>", file=sys.stderr)
+            sys.exit(1)
+        peer_ip = sys.argv[2]
+        peer_port = int(sys.argv[3])
+        torrent_file_path = sys.argv[4]
+        
+        torrent_info = parse_torrent_info_from_file(torrent_file_path)
+        if torrent_info is None:
+            print("Failed to parse torrent file.", file=sys.stderr)
+            sys.exit(1)
+
+        info_hash = torrent_info["info_hash"]
+        peer_id = b"12345678901234567890"  # Example peer ID, should be 20 bytes long
+
+        print(perform_handshake(peer_ip, peer_port, info_hash, peer_id))
     else:
         raise NotImplementedError(f"Unknown command {command}")
 
