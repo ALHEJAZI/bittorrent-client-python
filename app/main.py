@@ -4,6 +4,31 @@ import sys
 # import bencodepy #- available if you need it!
 import requests #- available if you need it!
 
+
+
+
+
+# ============# Helper function to make data JSON compatible.# ============
+def make_json_compatible(data):
+    """
+    Recursively converts bytes in a data structure to strings,
+    making it compatible for JSON serialization.
+    """
+    if isinstance(data, bytes):
+        # Decode bytes to a string. Use 'latin-1' for safety as it can handle any byte value.
+        return data.decode('latin-1')
+    elif isinstance(data, dict):
+        # Recursively process dictionary keys and values
+        return {make_json_compatible(k): make_json_compatible(v) for k, v in data.items()}
+    elif isinstance(data, list):
+        # Recursively process list items
+        return [make_json_compatible(item) for item in data]
+    else:
+        # Keep integers, floats, etc. as they are
+        return data
+    
+# ======================
+
 # Examples:
 #
 # - decode_bencode(b"5:hello") -> b"hello"
@@ -175,8 +200,8 @@ def main():
                 return data.decode()
             raise TypeError(f"Type not serializable: {type(data)}")
         # Uncomment this block to pass the first stage
-        # print(json.dumps((decode_bencode(bencoded_value))[0], default=bytes_to_str))
-        print(decode_bencode(bencoded_value)[0])
+        print(json.dumps(make_json_compatible((decode_bencode(bencoded_value))[0]), default=bytes_to_str))
+        # print(decode_bencode(bencoded_value)[0])
         
     elif command == "info":
         if len(sys.argv) < 3:
