@@ -1,5 +1,5 @@
 import json
-from socket import socket
+import socket
 import struct
 import sys
 import hashlib
