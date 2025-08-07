@@ -340,7 +340,7 @@ def perform_handshake(peer_ip, peer_port, info_hash, peer_id):
             # The peer's ID is the last 20 bytes
             response_peer_id = peer_response[48:68]
 
-            print(f"Handshake successful with peer {peer_ip}:{peer_port}")
+            print(f"Handshake successful with peer {peer_ip}:{peer_port} - Peer ID: {response_peer_id.hex()}")
             return response_peer_id
 
     except ImportError:
