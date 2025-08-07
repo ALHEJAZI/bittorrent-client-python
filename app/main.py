@@ -1,4 +1,6 @@
 import json
+from socket import socket
+import struct
 import sys
 import hashlib
 
@@ -216,17 +218,89 @@ def parse_torrent_info_from_file(torrent_file_path):
         for piece_hash in piece_hashes:
             piece_hashes_str += piece_hash.hex() + "\n"
 
-        print(f"Tracker URL: {tracker_url}")
-        print(f"Length: {file_length}")
-        print(f"Info Hash: {info_hash}")
-        print(f"Piece Length: {decoded_data[b'info'][b'piece length']}")
-        print(f"Piece Hashes: {piece_hashes_str}" )
+        # print(f"Tracker URL: {tracker_url}")
+        # print(f"Length: {file_length}")
+        # print(f"Info Hash: {info_hash}")
+        # print(f"Piece Length: {decoded_data[b'info'][b'piece length']}")
+        # print(f"Piece Hashes: {piece_hashes_str}")
+
+        return {
+            "tracker_url": tracker_url,
+            "length": file_length,
+            "info_hash": hash_object.digest(),
+        }
         # print(decoded_data)
 
     except (FileNotFoundError, ValueError) as e:
         print(f"Error reading or parsing the torrent file: {e}", file=sys.stderr)
         return None
 
+
+
+def get_torrent_info_from_tracker(torrent_file_path):
+    """Get torrent info from the tracker.
+    Args:
+        torrent_file_path (str): The URL of the .torrent file info.
+    Returns:
+        dict: The torrent info from the tracker.
+    """
+    file_info = parse_torrent_info_from_file(torrent_file_path)
+    if file_info is None:
+        print("Failed to parse torrent file.", file=sys.stderr)
+        return None
+    
+    announce_url = file_info["tracker_url"]
+    params  = {
+        "info_hash": file_info["info_hash"],
+        "peer_id": b"12345678901234567890",  # A 20-byte peer ID
+        "port": 6881,  # Example port
+        "uploaded": 0,
+        "downloaded": 0,
+        "left": file_info["length"],
+        "compact": 1,  # Use compact mode 
+    }
+
+    try:
+        # The requests library automatically URL-encodes the params
+        response = requests.get(announce_url, params=params)
+        response.raise_for_status() # Raise an exception for bad status codes
+    except requests.RequestException as e:
+        print(f"Error contacting tracker: {e}", file=sys.stderr)
+        return None
+    
+
+    # Parse the bencoded response
+    tracker_response = decode_bencode(response.content)
+    print(f"Tracker Response: {make_json_compatible(tracker_response[0])}", file=sys.stderr)
+    peers_blob = tracker_response[0][b'peers']
+    # Each peer is 6 bytes: 4 for IP, 2 for port
+    PEER_CHUNK_SIZE = 6
+    for i in range(0, len(peers_blob), PEER_CHUNK_SIZE):
+        chunk = peers_blob[i:i+PEER_CHUNK_SIZE]
+
+        # Check if the chunk is the correct size
+        if len(chunk) != PEER_CHUNK_SIZE:
+            print(f"Invalid peer chunk size: {len(chunk)} at index {i}", file=sys.stderr)
+            continue
+        # Unpack the 6 bytes
+        # != network byte order (big-endian)
+        # 4s = 4-byte string for IP
+        # H = 2-byte unsigned short for port
+        ip_bytes, port = struct.unpack('!4sH', chunk)
+
+        # Convert the 4-byte IP address to a standard string
+        ip_address = socket.inet_ntoa(ip_bytes)
+
+        print(f"{ip_address}:{port}")
+
+
+    # print("file Info :" ,  file_info)
+    # print(f"Getting torrent info from tracker: {tracker_url} for info hash: {info_hash}")
+    # return {
+    #     "tracker_url": tracker_url,
+    #     "info_hash": info_hash,
+    #     "status": "success",
+    # }
 
 def main():
     if len(sys.argv) < 1:
@@ -258,6 +332,13 @@ def main():
             sys.exit(1)
         torrent_file_path = sys.argv[2]
         parse_torrent_info_from_file(torrent_file_path)
+
+    elif command == "peers":
+        if len(sys.argv) < 3:
+            print("Usage: python main.py peers <torrent_file_path>", file=sys.stderr)
+            sys.exit(1)
+        torrent_file_path = sys.argv[2]
+        get_torrent_info_from_tracker(torrent_file_path)
     else:
         raise NotImplementedError(f"Unknown command {command}")
 
