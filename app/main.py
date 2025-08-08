@@ -672,7 +672,7 @@ def main():
                     print("Failed to download piece from peer.")
         except (socket.timeout, ConnectionRefusedError, OSError) as e:
                 print(f"Failed to connect to peer {peer_ip}:{peer_port}. Reason: {e}")
-
+#
         # peer_ip = sys.argv[2]
         # peer_port = int(sys.argv[3])
         # torrent_file_path = sys.argv[4]
