@@ -575,6 +575,7 @@ def download_piece(sock, piece_index, piece_hash, piece_length):
                     print(f"we tried and nothing happen try number : {try_more_time}")
                     try_more_time = try_more_time + 1
                     sock.sendall(b'\x00\x00\x00\x01\x02')
+                    continue
             buffer += data
         except socket.timeout:
             print("Socket timed out, peer is unresponsive.")
