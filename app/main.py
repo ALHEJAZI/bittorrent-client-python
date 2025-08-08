@@ -690,8 +690,8 @@ def main():
         # Step 1: Parse Arguments
         # e.g., download_piece -o /tmp/test-piece sample.torrent 0
         output_file_path = sys.argv[3]
-        # torrent_file_path = sys.argv[4]
-        torrent_file_path = "/tmp/torrents2972870828/congratulations.gif.torrent"
+        torrent_file_path = sys.argv[4]
+        # torrent_file_path = "/tmp/torrents2972870828/congratulations.gif.torrent"
 
         # piece_index = int(sys.argv[5])
         piece_index = 3
