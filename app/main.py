@@ -561,7 +561,7 @@ def download_piece(sock, piece_index, piece_hash, piece_length):
                 request_message = b'\x00\x00\x00\r\x06' + payload
                 print(f"6request_message : {request_message}" , file=sys.stderr)
                 sock.sendall(request_message)
-                print(f"sock.recv : {sock.recv(4096)}")
+                # print(f"sock.recv : {sock.recv(4096)}")
 
         # Now, read from the socket and process any messages in our buffer
         try:
