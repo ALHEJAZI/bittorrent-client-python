@@ -173,7 +173,14 @@ def parse_torrent_info_from_file(torrent_file_path):
     Args:
         torrent_file_path (str): The path to the .torrent file.
     Returns:
-        dict: The parsed torrent info.
+        dict: The parsed torrent info {
+            "tracker_url": str,
+            "length": int,
+            "info_hash": bytes,
+            "piece_length": int,
+            "piece_hashes": list of bytes
+        }
+    
     """
     # Detials:
         # Torrent files contain raw bytes, not just text. Some of these bytes are not valid UTF-8 characters.
@@ -263,6 +270,7 @@ def get_torrent_info_from_tracker(torrent_file_path):
         return None
     
 
+    ip_address_list = []
     # Parse the bencoded response
     tracker_response = decode_bencode(response.content)
     print(f"Tracker Response: {make_json_compatible(tracker_response[0])}", file=sys.stderr)
@@ -286,7 +294,15 @@ def get_torrent_info_from_tracker(torrent_file_path):
         ip_address = socket.inet_ntoa(ip_bytes)
 
         print(f"{ip_address}:{port}")
+        ip_address_list.append((ip_address, port))
 
+    return {
+        "tracker_url": announce_url,
+        "info_hash": file_info["info_hash"],
+        "peers": ip_address_list,
+        "status": "success",
+        "info_dict": file_info
+    }
 
     # print("file Info :" ,  file_info)
     # print(f"Getting torrent info from tracker: {tracker_url} for info hash: {info_hash}")
@@ -297,14 +313,69 @@ def get_torrent_info_from_tracker(torrent_file_path):
     # }
 
 
+def download_piece(sock, piece_index, piece_hash, piece_length):
+    """
+    Downloads and verifies a single piece from a connected peer.
+    """
+    # 1. Send an 'interested' message
+    #    Length=1, ID=2. Full message: 0000 0001 02
+    interested_message = b'\x00\x00\x00\x01\x02' # Interested message format: 4-byte length + 1-byte ID
+    sock.sendall(interested_message)
 
-def perform_handshake(peer_ip, peer_port, info_hash, peer_id):
+    # 2. Wait for an 'unchoke' message
+    #    Loop until we receive the unchoke message (ID=1)
+    while True:
+        response = sock.recv(4096) # Receive data from the peer , chunk of data
+        message_id = response[4] if len(response) > 4 else None
+        if message_id == 1:
+            print("Received 'unchoke'. Ready to request.")
+            break
+    
+
+    # 3. Send a 'request' message for the entire piece
+    #    The payload is 12 bytes: index, begin, length
+    #    struct.pack formats data into bytes. '!I' is a 4-byte big-endian integer.
+    begin_offset = 0
+    payload = struct.pack('!III', piece_index, begin_offset, piece_length)
+    request_message = b'\x00\x00\x00\r\x06' + payload # Length=13, ID=6 the 6 is the ID for 'request'
+    sock.sendall(request_message)
+    
+    # 4. Receive the 'piece' message
+    #    The response will be prefixed with its own length, so we need to parse it.
+    #    First, read the 4-byte length prefix.
+    response_length_prefix = sock.recv(4)
+    response_length = struct.unpack('!I', response_length_prefix)[0]
+
+    # Now, read the rest of the message
+    # 9 bytes for ID, index, begin + the block data
+    response_payload = sock.recv(response_length)
+
+    # 5. Parse the piece message and verify
+    message_id = response_payload[0]
+    if message_id == 7: # 7 is the ID for 'piece'
+        # Extract the block data from the message payload
+        # The data starts at byte 8 (1 for ID + 4 for index + 4 for begin)
+        block_data = response_payload[8:]
+        # Verify the hash of the downloaded data
+        calculated_hash = hashlib.sha1(block_data).digest()
+        if calculated_hash == piece_hash:
+            print(f"Piece {piece_index} downloaded and verified successfully!")
+            return block_data
+        else:
+            print(f"Hash mismatch for piece {piece_index}. Download failed.")
+            return None
+    else:
+        print(f"Unexpected message ID {message_id} received while downloading piece {piece_index}.")
+        return None
+
+
+
+def perform_handshake(sock, info_hash, our_peer_id):
     """Perform a handshake with the peer.
     Args:
-        peer_ip (str): The IP address of the peer.
-        peer_port (int): The port of the peer.
+        sock (socket.socket): The socket connected to the peer.
         info_hash (bytes): The info hash of the torrent.
-        peer_id (bytes): The peer ID.
+        peer_id (bytes): The peer ID to use for the handshake.
     Returns:
         Returns the peer's ID if successful, otherwise None.
         bool: True if the handshake was successful, False otherwise.
@@ -314,7 +385,6 @@ def perform_handshake(peer_ip, peer_port, info_hash, peer_id):
     try:
         # 1. Establish TCP connection
         # The 'with' statement handles the try...finally for you
-        with socket.create_connection((peer_ip, peer_port), timeout=5) as sock:
             # 2. Construct and send our handshake message
             # Handshake format: pstrlen + pstr + reserved + info_hash + peer_id
             handshake_message = (
@@ -322,7 +392,7 @@ def perform_handshake(peer_ip, peer_port, info_hash, peer_id):
                 b'BitTorrent protocol' + # Protocol string
                 b'\x00\x00\x00\x00\x00\x00\x00\x00' + # Reserved bytes (8 bytes) for future use
                 info_hash + # 20-byte info hash
-                peer_id # 20-byte peer ID
+                our_peer_id # 20-byte peer ID
             )
             sock.sendall(handshake_message)
             # 3. Receive the peer's handshake response (must be 68 bytes)
@@ -340,7 +410,7 @@ def perform_handshake(peer_ip, peer_port, info_hash, peer_id):
             # The peer's ID is the last 20 bytes
             response_peer_id = peer_response[48:68]
 
-            print(f"Handshake successful with peer {peer_ip}:{peer_port} - Peer ID: {response_peer_id.hex()}")
+            print(f"Peer ID: {response_peer_id.hex()}")
             return response_peer_id
 
     except ImportError:
@@ -372,6 +442,93 @@ def main():
         print(json.dumps(make_json_compatible((decode_bencode(bencoded_value))[0]), default=bytes_to_str))
         # print(decode_bencode(bencoded_value)[0])
         
+    elif command == "download_piece":
+        if len(sys.argv) < 3:
+            print("Usage: python main.py download_piece <peer_ip> <peer_port> <torrent_file_path> <piece_index>", file=sys.stderr)
+            sys.exit(1)
+        
+        # Step 1: Parse Arguments
+        # e.g., download_piece -o /tmp/test-piece sample.torrent 0
+        output_file_path = sys.argv[3]
+        torrent_file_path = sys.argv[4]
+        piece_index = int(sys.argv[5])
+        
+        # Step 2: Parse Torrent Info
+        torrent_info_from_tracker = get_torrent_info_from_tracker(torrent_file_path) # returen also the info_dict
+        if torrent_info_from_tracker is None:
+            print("Failed to get torrent info from tracker.", file=sys.stderr)
+            sys.exit(1)
+        # Step 3: Extract Info Hash, Piece Length, Tracker URL, and Piece Hashes
+        torrent_parsed_info = torrent_info_from_tracker["info_dict"]
+        if torrent_parsed_info is None:
+            print("Failed to parse torrent info from file.", file=sys.stderr)
+            sys.exit(1)
+
+        piece_length = torrent_parsed_info["piece_length"]
+        tracker_url = torrent_parsed_info["tracker_url"]
+        piece_hashes = torrent_parsed_info["piece_hashes"]
+        info_hash = torrent_parsed_info["info_hash"]
+        
+        peers = torrent_info_from_tracker["peers"]
+        if not peers:  
+            print("No peers found in the torrent info.", file=sys.stderr)
+            sys.exit(1)
+
+        # Step 4: Connect and Download from the first available peer
+        target_peer = peers[0] # Let's just try the first peer
+        peer_ip, peer_port = target_peer
+
+        try:
+            with socket.create_connection((peer_ip, peer_port) , timeout=5) as sock:
+                # Step 5: Perform Handshake
+                remote_peer_id = perform_handshake(sock, info_hash, b"12345678901234567890")  # Example peer ID, should be 20 bytes long
+                if not remote_peer_id:
+                    print(f"Handshake failed. with peer {peer_id}:{peer_port}", file=sys.stderr)
+                    sys.exit(1)
+                    return
+                
+                # Get the specific piece hash and length for the requested piece
+                target_piece_hash = piece_hashes[piece_index]
+
+                target_piece_length = piece_length # this must be calculated for the last piece 
+
+                # Download the piece
+                downloaded_data = download_piece(sock, piece_index, target_piece_hash, target_piece_length)
+
+                # Step 5: Save to File
+                if downloaded_data:
+                    # 'wb' means "write binary" mode. This is crucial.
+                    with open(output_file_path, "wb") as f:
+                        f.write(downloaded_data)
+                    
+                    # Step 6: Confirm and Exit
+                    print(f"Piece {piece_index} downloaded to {output_file_path}.")
+                else:
+                    print("Failed to download piece from peer.")
+        except (socket.timeout, ConnectionRefusedError, OSError) as e:
+                print(f"Failed to connect to peer {peer_ip}:{peer_port}. Reason: {e}")
+
+        # peer_ip = sys.argv[2]
+        # peer_port = int(sys.argv[3])
+        # torrent_file_path = sys.argv[4]
+        # piece_index = int(sys.argv[5])
+
+        # torrent_info = parse_torrent_info_from_file(torrent_file_path)
+        # if torrent_info is None:
+        #     print("Failed to parse torrent file.", file=sys.stderr)
+        #     sys.exit(1)
+
+        # info_hash = torrent_info["info_hash"]
+        # piece_length = torrent_info["piece_length"]
+        # piece_hashes = torrent_info["piece_hashes"]
+
+        # # Create a socket and connect to the peer
+        # sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        # sock.connect((peer_ip, peer_port))
+
+        # # Perform the handshake
+        # peer_id = b"12345678901234567890"
+
     elif command == "info":
         if len(sys.argv) < 3:
             print("Usage: python main.py info <torrent_file_path>", file=sys.stderr)
