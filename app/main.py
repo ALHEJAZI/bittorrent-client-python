@@ -705,6 +705,7 @@ def main():
         
         # Step 2: Parse Torrent Info
         torrent_info_from_tracker = get_torrent_info_from_tracker(torrent_file_path) # returen also the info_dict
+
         if torrent_info_from_tracker is None:
             print("Failed to get torrent info from tracker.", file=sys.stderr)
             sys.exit(1)
@@ -728,35 +729,39 @@ def main():
         target_peer = peers[0] # Let's just try the first peer
         peer_ip, peer_port = target_peer
 
-        try:
-            with socket.create_connection((peer_ip, peer_port) , timeout=15) as sock:
-                # Step 5: Perform Handshake
-                remote_peer_id = perform_handshake(sock, info_hash, b"12345678901234567890")  # Example peer ID, should be 20 bytes long
-                if not remote_peer_id:
-                    print(f"Handshake failed. with peer {peer_id}:{peer_port}", file=sys.stderr)
-                    sys.exit(1)
-                    return
-                
-                # Get the specific piece hash and length for the requested piece
-                target_piece_hash = piece_hashes[piece_index]
+        all_right = False
+        for p in peers:
+            peer_ip, peer_port = p
+            try:
+                with socket.create_connection((peer_ip, peer_port) , timeout=15) as sock:
+                    # Step 5: Perform Handshake
+                    remote_peer_id = perform_handshake(sock, info_hash, b"12345678901234567890")  # Example peer ID, should be 20 bytes long
+                    if not remote_peer_id:
+                        print(f"Handshake failed. with peer {peer_id}:{peer_port}", file=sys.stderr)
+                        sys.exit(1)
+                        return
 
-                target_piece_length = piece_length # this must be calculated for the last piece 
+                    # Get the specific piece hash and length for the requested piece
+                    target_piece_hash = piece_hashes[piece_index]
 
-                # Download the piece
-                downloaded_data = download_piece(sock, piece_index, target_piece_hash, target_piece_length)
+                    target_piece_length = piece_length # this must be calculated for the last piece 
 
-                # Step 5: Save to File
-                if downloaded_data:
-                    # 'wb' means "write binary" mode. This is crucial.
-                    with open(output_file_path, "wb") as f:
-                        f.write(downloaded_data)
-                    
-                    # Step 6: Confirm and Exit
-                    print(f"Piece {piece_index} downloaded to {output_file_path}.")
-                else:
-                    print("Failed to download piece from peer.")
-        except (socket.timeout, ConnectionRefusedError, OSError) as e:
-                print(f"Failed to connect to peer {peer_ip}:{peer_port}. Reason: {e}")
+                    # Download the piece
+                    downloaded_data = download_piece(sock, piece_index, target_piece_hash, target_piece_length)
+
+                    # Step 5: Save to File
+                    if downloaded_data:
+                        # 'wb' means "write binary" mode. This is crucial.
+                        with open(output_file_path, "wb") as f:
+                            f.write(downloaded_data)
+
+                        # Step 6: Confirm and Exit
+                        print(f"Piece {piece_index} downloaded to {output_file_path}.")
+                    else: 
+                        print(f"Failed to download piece from peer : {peer_ip}:{peer_port}")
+                        continue
+            except (socket.timeout, ConnectionRefusedError, OSError) as e:
+                    print(f"Failed to connect to peer {peer_ip}:{peer_port}. Reason: {e}")
 #
         # peer_ip = sys.argv[2]
         # peer_port = int(sys.argv[3])
