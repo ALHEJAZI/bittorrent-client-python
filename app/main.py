@@ -546,6 +546,8 @@ def download_piece(sock, piece_index, piece_hash, piece_length):
 
     # Start by sending 'interested'
     sock.sendall(b'\x00\x00\x00\x01\x02')
+    print(f"sock.recv : {sock.recv(4096)}")
+
 
     while len(downloaded_data) < piece_length:
         # If we are not choked, and we haven't requested the next block yet, send a request.
