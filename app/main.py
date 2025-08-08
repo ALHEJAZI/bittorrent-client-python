@@ -557,6 +557,7 @@ def download_piece(sock, piece_index, piece_hash, piece_length):
             if block_size > 0:
                 payload = struct.pack('!III', piece_index, offset, block_size)
                 request_message = b'\x00\x00\x00\r\x06' + payload
+                print(f"6request_message : {request_message}" , file=sys.stderr)
                 sock.sendall(request_message)
 
         # Now, read from the socket and process any messages in our buffer
