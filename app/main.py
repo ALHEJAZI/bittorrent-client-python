@@ -714,7 +714,7 @@ def main():
         peer_ip, peer_port = target_peer
 
         try:
-            with socket.create_connection((peer_ip, peer_port) , timeout=5) as sock:
+            with socket.create_connection((peer_ip, peer_port) , timeout=15) as sock:
                 # Step 5: Perform Handshake
                 remote_peer_id = perform_handshake(sock, info_hash, b"12345678901234567890")  # Example peer ID, should be 20 bytes long
                 if not remote_peer_id:
