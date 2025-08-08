@@ -546,7 +546,7 @@ def download_piece(sock, piece_index, piece_hash, piece_length):
 
     # Start by sending 'interested'
     sock.sendall(b'\x00\x00\x00\x01\x02')
-    print(f"sock.recv : {sock.recv(4096)}")
+    # print(f"sock.recv : {sock.recv(4096)}")
 
 
     while len(downloaded_data) < piece_length:
@@ -578,6 +578,7 @@ def download_piece(sock, piece_index, piece_hash, piece_length):
         while len(buffer) >= 4:
             msg_len = struct.unpack('!I', buffer[:4])[0]
             if len(buffer) < 4 + msg_len:
+                print(f"Not enough data for the full message yet , bugger len :{len(buffer)}")
                 break # Not enough data for the full message yet
 
             message_id = buffer[4] if msg_len > 0 else None
@@ -590,10 +591,12 @@ def download_piece(sock, piece_index, piece_hash, piece_length):
             elif message_id == 1: # unchoke
                 print("Received 'unchoke'. Resuming requests.")
                 am_i_choked = False
+            elif message_id == 5: # bitfield
+                print("Received 'bitfield' message. Ignoring for now.")
             elif message_id == 7: # piece
                 block_data = payload[8:]
                 downloaded_data += block_data
-                print(f"Received block. Total downloaded: {len(downloaded_data)}/{piece_length}")
+                print(f"Received block for the piece {piece_index}. Total downloaded: {len(downloaded_data)}/{piece_length}")
             # Other message IDs can be ignored for now
 
     # --- Final verification ---
@@ -691,10 +694,7 @@ def main():
         # e.g., download_piece -o /tmp/test-piece sample.torrent 0
         output_file_path = sys.argv[3]
         torrent_file_path = sys.argv[4]
-        # torrent_file_path = "/tmp/torrents2972870828/congratulations.gif.torrent"
-
-        # piece_index = int(sys.argv[5])
-        piece_index = 3
+        piece_index = int(sys.argv[5])
         
         # Step 2: Parse Torrent Info
         torrent_info_from_tracker = get_torrent_info_from_tracker(torrent_file_path) # returen also the info_dict
