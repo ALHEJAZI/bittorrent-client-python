@@ -3,6 +3,7 @@ import socket
 import struct
 import sys
 import hashlib
+import os
 
 # import bencodepy #- available if you need it!
 import requests #- available if you need it!
@@ -735,7 +736,8 @@ def main():
             try:
                 with socket.create_connection((peer_ip, peer_port) , timeout=15) as sock:
                     # Step 5: Perform Handshake
-                    remote_peer_id = perform_handshake(sock, info_hash, b"12345678901234567890")  # Example peer ID, should be 20 bytes long
+                    random_peer_id = os.urandom(20)
+                    remote_peer_id = perform_handshake(sock, info_hash, random_peer_id)
                     if not remote_peer_id:
                         print(f"Handshake failed. with peer {peer_id}:{peer_port}", file=sys.stderr)
                         sys.exit(1)
@@ -757,6 +759,7 @@ def main():
 
                         # Step 6: Confirm and Exit
                         print(f"Piece {piece_index} downloaded to {output_file_path}.")
+                        break
                     else: 
                         print(f"Failed to download piece from peer : {peer_ip}:{peer_port}")
                         continue
