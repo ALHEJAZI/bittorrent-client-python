@@ -385,76 +385,154 @@ def download_piece(sock, piece_index, piece_hash, piece_length):
     """
     print(f"Requesting piece {piece_index}...")
 
+    BLOCK_SIZE = 16384 # 16 KiB
+
     # 1. Send 'interested' message
     interested_message = b'\x00\x00\x00\x01\x02'
     sock.sendall(interested_message)
 
     # This buffer will store all data we receive from the peer
     buffer = b''
-    
     # 2. Loop to receive messages until we get the full piece
     # We will keep track of the downloaded data for the piece
     downloaded_piece_data = b''
-    
     # First, wait to be unchoked
     have_we_been_unchoked = False
 
-    while len(downloaded_piece_data) < piece_length:
-        # Read from the socket and add to our buffer
-        try:
-            data = sock.recv(4096)
-            if not data:
-                print("Connection closed by peer.")
-                break
-            buffer += data
-        except socket.timeout:
-            print("Socket timed out.")
-            break
-
-        # Process all complete messages in the buffer
-        while len(buffer) >= 4: # A message must at least have a length prefix
+    while not have_we_been_unchoked:
+        data = sock.recv(4096)
+        if not data: return None # Connection closed
+        buffer += data
+        while len(buffer) >= 5:
             msg_len = struct.unpack('!I', buffer[:4])[0]
-            
-            # If the buffer doesn't contain the full message yet, wait for more data
-            if len(buffer) < 4 + msg_len:
-                break
+            if len(buffer) < 4 + msg_len : break
 
-            # We have a full message, let's parse it
-            message_id = buffer[4] if msg_len > 0 else None
-            payload = buffer[5 : 4 + msg_len]
+            message_id = buffer[4]
+            buffer = buffer[4 + msg_len:] # Consume message
 
-            # Remove the processed message from the front of the buffer
-            buffer = buffer[4 + msg_len:]
-
-            # Handle the message based on its ID
-            if message_id == 1: # unchoke
-                print("Received 'unchoke'. Ready to request.")
+            if message_id == 1 : #unchoke
+                print("Received 'unchoke'. Ready to request blocks.")
                 have_we_been_unchoked = True
-                # Now that we're unchoked, we can send our request
-                begin_offset = 0
-                payload = struct.pack('!III', piece_index, begin_offset, piece_length)
-                request_message = b'\x00\x00\x00\r\x06' + payload
-                sock.sendall(request_message)
+                break
+        if have_we_been_unchoked: break # Exit outer loop once unchoked
 
-            elif message_id == 7 and have_we_been_unchoked: # piece
-                # The piece message payload starts with index and begin offset
-                # The actual data block is after these 8 bytes.
-                block_data = payload[8:]
-                downloaded_piece_data += block_data
-                print(f"Received block for piece {piece_index}. Total downloaded: {len(downloaded_piece_data)}")
+        
 
-    # After the loop, verify the complete piece
-    if len(downloaded_piece_data) == piece_length:
-        calculated_hash = hashlib.sha1(downloaded_piece_data).digest()
+    downloaded_data = b''
+    offset = 0
+    while len(downloaded_data) < piece_length:
+        # Calculate the size of the block we need to request
+        # Read from the socket and add to our buffer
+
+        block_size = min(BLOCK_SIZE, piece_length - len(downloaded_data))
+        # Send the request for the next block
+        payload = struct.pack('!III', piece_index, offset, block_size)
+        request_message = b'\x00\x00\x00\r\x06' + payload
+        sock.sendall(request_message)
+
+        # Now, wait for the corresponding 'piece' message
+        piece_message_received = False
+        while not piece_message_received:
+            # Read from the socket into our existing buffer
+            data = sock.recv(4096)
+            if not data: return None # Connection closed
+            buffer += data
+
+
+            # Process any complete messages in the buffer
+            while len(buffer) >= 4:
+                msg_len = struct.unpack('!I', buffer[:4])[0]
+                if len(buffer) < 4 + msg_len: break
+
+                message_id = buffer[4] if msg_len > 0 else None
+                payload = buffer[5 : 4 + msg_len]
+                
+                # Consume the message from the buffer
+                buffer = buffer[4 + msg_len:]
+
+                if message_id == 7: # This is the 'piece' message we're waiting for
+                    # The payload contains index, offset, and the data
+                    received_index = struct.unpack('!I', payload[:4])[0]
+                    received_offset = struct.unpack('!I', payload[4:8])[0]
+                    block_data = payload[8:]
+
+                    if received_index == piece_index and received_offset == offset:
+                        downloaded_data += block_data
+                        offset += len(block_data)
+                        print(f"Received block for piece {piece_index} at offset {received_offset}. Total: {len(downloaded_data)}/{piece_length}")
+                        piece_message_received = True
+                        break # Exit the inner message-processing loop to request the next block
+                    
+            if piece_message_received:
+                break # Exit the receive loop
+    # --- Final verification is the same ---
+    if len(downloaded_data) == piece_length:
+        calculated_hash = hashlib.sha1(downloaded_data).digest()
         if calculated_hash == piece_hash:
             print(f"Piece {piece_index} downloaded and verified successfully!")
-            return downloaded_piece_data
+            return downloaded_data
         else:
-            print(f"Hash mismatch for piece {piece_index}. Download failed.")
+            print("Hash mismatch for piece {piece_index}. Download failed.")
             return None
-    else:
-        print(f"Download incomplete for piece {piece_index}. Expected {piece_length}, got {len(downloaded_piece_data)}")
-        return None
+    
+    print(f"Download incomplete for piece {piece_index}. Expected {piece_length}, got {len(downloaded_data)}")
+    return None
+
+
+    #     try:
+    #         data = sock.recv(4096)
+    #         if not data:
+    #             print("Connection closed by peer.")
+    #             break
+    #         buffer += data
+    #     except socket.timeout:
+    #         print("Socket timed out.")
+    #         break
+
+    #     # Process all complete messages in the buffer
+    #     while len(buffer) >= 4: # A message must at least have a length prefix
+    #         msg_len = struct.unpack('!I', buffer[:4])[0]
+            
+    #         # If the buffer doesn't contain the full message yet, wait for more data
+    #         if len(buffer) < 4 + msg_len:
+    #             break
+
+    #         # We have a full message, let's parse it
+    #         message_id = buffer[4] if msg_len > 0 else None
+    #         payload = buffer[5 : 4 + msg_len]
+
+    #         # Remove the processed message from the front of the buffer
+    #         buffer = buffer[4 + msg_len:]
+
+    #         # Handle the message based on its ID
+    #         if message_id == 1: # unchoke
+    #             print("Received 'unchoke'. Ready to request.")
+    #             have_we_been_unchoked = True
+    #             # Now that we're unchoked, we can send our request
+    #             begin_offset = 0
+    #             payload = struct.pack('!III', piece_index, begin_offset, piece_length)
+    #             request_message = b'\x00\x00\x00\r\x06' + payload
+    #             sock.sendall(request_message)
+
+    #         elif message_id == 7 and have_we_been_unchoked: # piece
+    #             # The piece message payload starts with index and begin offset
+    #             # The actual data block is after these 8 bytes.
+    #             block_data = payload[8:]
+    #             downloaded_piece_data += block_data
+    #             print(f"Received block for piece {piece_index}. Total downloaded: {len(downloaded_piece_data)}")
+
+    # # After the loop, verify the complete piece
+    # if len(downloaded_piece_data) == piece_length:
+    #     calculated_hash = hashlib.sha1(downloaded_piece_data).digest()
+    #     if calculated_hash == piece_hash:
+    #         print(f"Piece {piece_index} downloaded and verified successfully!")
+    #         return downloaded_piece_data
+    #     else:
+    #         print(f"Hash mismatch for piece {piece_index}. Download failed.")
+    #         return None
+    # else:
+    #     print(f"Download incomplete for piece {piece_index}. Expected {piece_length}, got {len(downloaded_piece_data)}")
+    #     return None
 
 
 def perform_handshake(sock, info_hash, our_peer_id):
