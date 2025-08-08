@@ -344,6 +344,7 @@ def download_piece(sock, piece_index, piece_hash, piece_length):
     #    The response will be prefixed with its own length, so we need to parse it.
     #    First, read the 4-byte length prefix.
     response_length_prefix = sock.recv(4)
+    print(f"response_length_prefix : {response_length_prefix}" , file=sys.stderr)
     response_length = struct.unpack('!I', response_length_prefix)[0]
 
     # Now, read the rest of the message
