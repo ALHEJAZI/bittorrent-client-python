@@ -567,13 +567,14 @@ def download_piece(sock, piece_index, piece_hash, piece_length):
         try:
             data = sock.recv(4096)
             if not data:
-                print("Connection closed by peer.")
-                if try_more_time > 5 :
+                # print("Connection closed by peer.")
+                if try_more_time > 3 :
                     print("Connection closed by peer.")
                     break
                 else:
                     print(f"we tried and nothing happen try number : {try_more_time}")
                     try_more_time = try_more_time + 1
+                    sock.sendall(b'\x00\x00\x00\x01\x02')
             buffer += data
         except socket.timeout:
             print("Socket timed out, peer is unresponsive.")
