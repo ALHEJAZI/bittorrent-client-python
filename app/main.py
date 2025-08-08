@@ -534,7 +534,7 @@ def get_torrent_info_from_tracker(torrent_file_path):
 #     #     print(f"Download incomplete for piece {piece_index}. Expected {piece_length}, got {len(downloaded_piece_data)}")
 #     #     return None
 
-BLOCK_SIZE = 16384
+BLOCK_SIZE = 26384
 
 def download_piece(sock, piece_index, piece_hash, piece_length):
     print(f"Starting download for piece {piece_index}...")
