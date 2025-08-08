@@ -548,7 +548,7 @@ def download_piece(sock, piece_index, piece_hash, piece_length):
     sock.sendall(b'\x00\x00\x00\x01\x02')
     # print(f"sock.recv : {sock.recv(4096)}")
 
-
+    try_more_time = 0
     while len(downloaded_data) < piece_length:
         # If we are not choked, and we haven't requested the next block yet, send a request.
         # This logic is now inside the main loop.
@@ -559,7 +559,7 @@ def download_piece(sock, piece_index, piece_hash, piece_length):
             if block_size > 0:
                 payload = struct.pack('!III', piece_index, offset, block_size)
                 request_message = b'\x00\x00\x00\r\x06' + payload
-                print(f"6request_message : {request_message}" , file=sys.stderr)
+                # print(f"6request_message : {request_message}" , file=sys.stderr)
                 sock.sendall(request_message)
                 # print(f"sock.recv : {sock.recv(4096)}")
 
@@ -568,7 +568,12 @@ def download_piece(sock, piece_index, piece_hash, piece_length):
             data = sock.recv(4096)
             if not data:
                 print("Connection closed by peer.")
-                break
+                if try_more_time > 5 :
+                    print("Connection closed by peer.")
+                    break
+                else:
+                    print(f"we tried and nothing happen try number : {try_more_time}")
+                    try_more_time = try_more_time + 1
             buffer += data
         except socket.timeout:
             print("Socket timed out, peer is unresponsive.")
