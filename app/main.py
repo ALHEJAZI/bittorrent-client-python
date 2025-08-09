@@ -801,8 +801,8 @@ def main():
         # 1. Calculate the total number of pieces in the torrent
         #    The formula (total_length + piece_length - 1) // piece_length is a common
         #    way to do integer ceiling division.
-        num_pieces = len(piece_hashes) // 20
-
+        num_pieces = len(piece_hashes)
+        
         # 2. Check if the requested piece is the last one
         if piece_index == num_pieces - 1:
             # This is the last piece. We must calculate its special size.
@@ -814,7 +814,6 @@ def main():
                 target_piece_length = piece_length
             else:
                 target_piece_length = last_piece_length
-    
             print(f"Target is the last piece. Calculated length: {target_piece_length}")
         else:
         # This is a normal, full-sized piece
