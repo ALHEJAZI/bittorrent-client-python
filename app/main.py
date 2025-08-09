@@ -616,7 +616,7 @@ BLOCK_SIZE = 16384
 #     print(f"Download incomplete for piece {piece_index}.")
 #     return None
 
-
+#
 # A standard block size for requests
 BLOCK_SIZE = 16384
 # How many block requests to keep "in flight" at once
