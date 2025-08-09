@@ -789,7 +789,7 @@ def main():
             print("Failed to parse torrent info from file.", file=sys.stderr)
             sys.exit(1)
 #           
-        total_length = torrent_parsed_info[b'length']
+        total_length = torrent_parsed_info['length']
         piece_length = torrent_parsed_info["piece_length"]
         piece_hashes = torrent_parsed_info["piece_hashes"]
         info_hash = torrent_parsed_info["info_hash"]
