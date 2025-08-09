@@ -537,85 +537,161 @@ def get_torrent_info_from_tracker(torrent_file_path):
 
 BLOCK_SIZE = 16384
 #4
-def download_piece(sock, piece_index, piece_hash, piece_length):
-    print(f"Starting download for piece {piece_index}...")
+# def download_piece(sock, piece_index, piece_hash, piece_length):
+#     print(f"Starting download for piece {piece_index}...")
 
-    # --- State variables for this download ---
+#     # --- State variables for this download ---
+#     am_i_choked = True
+#     downloaded_data = b''
+#     buffer = b''
+
+#     # Start by sending 'interested'
+#     sock.sendall(b'\x00\x00\x00\x01\x02')
+#     # print(f"sock.recv : {sock.recv(4096)}")
+
+#     try_more_time = 0
+#     while len(downloaded_data) < piece_length:
+#         # If we are not choked, and we haven't requested the next block yet, send a request.
+#         # This logic is now inside the main loop.
+#         if not am_i_choked:
+#             offset = len(downloaded_data)
+#             block_size = min(BLOCK_SIZE, piece_length - offset)
+#             # print(f"block size : {block_size}")
+            
+#             if block_size > 0:
+#                 payload = struct.pack('!III', piece_index, offset, block_size)
+#                 request_message = b'\x00\x00\x00\r\x06' + payload
+#                 # print(f"6request_message : {request_message}" , file=sys.stderr)
+#                 sock.sendall(request_message)
+#                 # print(f"sock.recv : {sock.recv(4096)}")
+
+#         # Now, read from the socket and process any messages in our buffer
+#         try:
+#             data = sock.recv(4096)
+#             if not data:
+#                 # print("Connection closed by peer.")
+#                 if try_more_time > 3 :
+#                     print("Connection closed by peer.")
+#                     break
+#             buffer += data
+#         except socket.timeout:
+#             print("Socket timed out, peer is unresponsive.")
+#             break
+
+#         # Process all complete messages in the buffer
+#         while len(buffer) >= 4:
+#             msg_len = struct.unpack('!I', buffer[:4])[0]
+#             if len(buffer) < 4 + msg_len:
+#                 # print(f"Not enough data for the full message yet , bugger len :{len(buffer)}")
+#                 break # Not enough data for the full message yet
+
+#             message_id = buffer[4] if msg_len > 0 else None
+#             payload = buffer[5 : 4 + msg_len]
+#             buffer = buffer[4 + msg_len:] # Consume the message
+
+#             if message_id == 0: # choke
+#                 print("Received 'choke'. Pausing requests.")
+#                 am_i_choked = True
+#             elif message_id == 1: # unchoke
+#                 print("Received 'unchoke'. Resuming requests.")
+#                 am_i_choked = False
+#             elif message_id == 5: # bitfield
+#                 print("Received 'bitfield' message. Ignoring for now.")
+#             elif message_id == 7: # piece
+#                 block_data = payload[8:]
+#                 downloaded_data += block_data
+#                 print(f"Received block for the piece {piece_index}. Total downloaded: {len(downloaded_data)}/{piece_length}")
+#             # Other message IDs can be ignored for now
+
+#     # --- Final verification ---
+#     if len(downloaded_data) == piece_length:
+#         calculated_hash = hashlib.sha1(downloaded_data).digest()
+#         if calculated_hash == piece_hash:
+#             print(f"Piece {piece_index} downloaded and verified successfully!")
+#             return downloaded_data
+#         else:
+#             print(f"Hash mismatch for piece {piece_index}. Download failed.")
+#             return None
+    
+#     print(f"Download incomplete for piece {piece_index}.")
+#     return None
+
+
+# A standard block size for requests
+BLOCK_SIZE = 16384
+# How many block requests to keep "in flight" at once
+PIPELINE_SIZE = 5
+
+def download_piece(sock, piece_index, piece_hash, piece_length):
+    print(f"Starting pipelined download for piece {piece_index}...")
+
     am_i_choked = True
-    downloaded_data = b''
+    # Use a dictionary to store blocks, keyed by their offset. This handles out-of-order delivery.
+    downloaded_blocks = {}
+    requested_blocks = set() # Keep track of offsets we have requested
+    next_block_offset = 0
     buffer = b''
 
-    # Start by sending 'interested'
-    sock.sendall(b'\x00\x00\x00\x01\x02')
-    # print(f"sock.recv : {sock.recv(4096)}")
+    sock.sendall(b'\x00\x00\x00\x01\x02') # Send 'interested'
 
-    try_more_time = 0
-    while len(downloaded_data) < piece_length:
-        # If we are not choked, and we haven't requested the next block yet, send a request.
-        # This logic is now inside the main loop.
-        if not am_i_choked:
-            offset = len(downloaded_data)
-            block_size = min(BLOCK_SIZE, piece_length - offset)
-            # print(f"block size : {block_size}")
+    while len(downloaded_blocks) * BLOCK_SIZE < piece_length:
+        # First, try to send out new requests to fill the pipeline
+        while len(requested_blocks) < PIPELINE_SIZE and not am_i_choked and next_block_offset < piece_length:
+            block_size = min(BLOCK_SIZE, piece_length - next_block_offset)
+            if block_size == 0:
+                break
             
-            if block_size > 0:
-                payload = struct.pack('!III', piece_index, offset, block_size)
-                request_message = b'\x00\x00\x00\r\x06' + payload
-                # print(f"6request_message : {request_message}" , file=sys.stderr)
-                sock.sendall(request_message)
-                # print(f"sock.recv : {sock.recv(4096)}")
-
-        # Now, read from the socket and process any messages in our buffer
+            payload = struct.pack('!III', piece_index, next_block_offset, block_size)
+            request_message = b'\x00\x00\x00\r\x06' + payload
+            sock.sendall(request_message)
+            
+            requested_blocks.add(next_block_offset)
+            next_block_offset += block_size
+        
+        # Now, wait for data from the peer and process messages
         try:
             data = sock.recv(4096)
             if not data:
-                # print("Connection closed by peer.")
-                if try_more_time > 3 :
-                    print("Connection closed by peer.")
-                    break
+                print("Connection closed by peer.")
+                break
             buffer += data
         except socket.timeout:
-            print("Socket timed out, peer is unresponsive.")
+            print("Socket timed out.")
             break
 
-        # Process all complete messages in the buffer
         while len(buffer) >= 4:
             msg_len = struct.unpack('!I', buffer[:4])[0]
-            if len(buffer) < 4 + msg_len:
-                # print(f"Not enough data for the full message yet , bugger len :{len(buffer)}")
-                break # Not enough data for the full message yet
+            if len(buffer) < 4 + msg_len: break
 
             message_id = buffer[4] if msg_len > 0 else None
             payload = buffer[5 : 4 + msg_len]
-            buffer = buffer[4 + msg_len:] # Consume the message
+            buffer = buffer[4 + msg_len:]
 
-            if message_id == 0: # choke
-                print("Received 'choke'. Pausing requests.")
-                am_i_choked = True
-            elif message_id == 1: # unchoke
-                print("Received 'unchoke'. Resuming requests.")
+            if message_id == 1: # unchoke
                 am_i_choked = False
-            elif message_id == 5: # bitfield
-                print("Received 'bitfield' message. Ignoring for now.")
             elif message_id == 7: # piece
+                block_offset = struct.unpack('!I', payload[4:8])[0]
                 block_data = payload[8:]
-                downloaded_data += block_data
-                print(f"Received block for the piece {piece_index}. Total downloaded: {len(downloaded_data)}/{piece_length}")
-            # Other message IDs can be ignored for now
+                downloaded_blocks[block_offset] = block_data
+                if block_offset in requested_blocks:
+                    requested_blocks.remove(block_offset)
+                print(f"Received block for offset {block_offset}. Total blocks: {len(downloaded_blocks)}")
 
-    # --- Final verification ---
-    if len(downloaded_data) == piece_length:
-        calculated_hash = hashlib.sha1(downloaded_data).digest()
+    # --- Final assembly and verification ---
+    if len(downloaded_blocks) * BLOCK_SIZE >= piece_length:
+        full_piece_data = b''.join(downloaded_blocks[offset] for offset in sorted(downloaded_blocks.keys()))
+        full_piece_data = full_piece_data[:piece_length]
+        
+        calculated_hash = hashlib.sha1(full_piece_data).digest()
         if calculated_hash == piece_hash:
             print(f"Piece {piece_index} downloaded and verified successfully!")
-            return downloaded_data
+            return full_piece_data
         else:
-            print(f"Hash mismatch for piece {piece_index}. Download failed.")
+            print(f"Hash mismatch for piece {piece_index}.")
             return None
     
     print(f"Download incomplete for piece {piece_index}.")
     return None
-
 
 def perform_handshake(sock, info_hash, our_peer_id):
     """Perform a handshake with the peer.
