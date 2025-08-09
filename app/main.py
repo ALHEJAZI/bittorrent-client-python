@@ -774,7 +774,8 @@ def main():
         # e.g., download_piece -o /tmp/test-piece sample.torrent 0
         output_file_path = sys.argv[3]
         torrent_file_path = sys.argv[4]
-        piece_index = int(sys.argv[5])
+        # piece_index = int(sys.argv[5])
+        piece_index = 11
         
         # Step 2: Parse Torrent Info
         torrent_info_from_tracker = get_torrent_info_from_tracker(torrent_file_path) # returen also the info_dict
