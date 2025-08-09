@@ -787,7 +787,7 @@ def main():
         if torrent_parsed_info is None:
             print("Failed to parse torrent info from file.", file=sys.stderr)
             sys.exit(1)
-
+#
         piece_length = torrent_parsed_info["piece_length"]
         tracker_url = torrent_parsed_info["tracker_url"]
         piece_hashes = torrent_parsed_info["piece_hashes"]
