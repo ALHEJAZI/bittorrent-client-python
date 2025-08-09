@@ -794,6 +794,9 @@ def main():
         piece_hashes = torrent_parsed_info["piece_hashes"]
         info_hash = torrent_parsed_info["info_hash"]
 
+
+        print(piece_hashes)
+
         # --- The New Logic to Calculate the Correct Piece Size ---
         # 1. Calculate the total number of pieces in the torrent
         #    The formula (total_length + piece_length - 1) // piece_length is a common
