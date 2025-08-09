@@ -771,7 +771,7 @@ def main():
         # if torrent_info is None:
         #     print("Failed to parse torrent file.", file=sys.stderr)
         #     sys.exit(1)
-
+ #
         # info_hash = torrent_info["info_hash"]
         # piece_length = torrent_info["piece_length"]
         # piece_hashes = torrent_info["piece_hashes"]
