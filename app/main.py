@@ -556,7 +556,7 @@ def download_piece(sock, piece_index, piece_hash, piece_length):
         if not am_i_choked:
             offset = len(downloaded_data)
             block_size = min(BLOCK_SIZE, piece_length - offset)
-            print(f"block size : {block_size}")
+            # print(f"block size : {block_size}")
             
             if block_size > 0:
                 payload = struct.pack('!III', piece_index, offset, block_size)
