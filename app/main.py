@@ -556,6 +556,7 @@ def download_piece(sock, piece_index, piece_hash, piece_length):
         if not am_i_choked:
             offset = len(downloaded_data)
             block_size = min(BLOCK_SIZE, piece_length - offset)
+            print(f"block size : {block_size}")
             
             if block_size > 0:
                 payload = struct.pack('!III', piece_index, offset, block_size)
@@ -572,11 +573,6 @@ def download_piece(sock, piece_index, piece_hash, piece_length):
                 if try_more_time > 3 :
                     print("Connection closed by peer.")
                     break
-                else:
-                    print(f"we tried and nothing happen try number : {try_more_time}")
-                    try_more_time = try_more_time + 1
-                    sock.sendall(b'\x00\x00\x00\x01\x02')
-                    continue
             buffer += data
         except socket.timeout:
             print("Socket timed out, peer is unresponsive.")
@@ -586,7 +582,7 @@ def download_piece(sock, piece_index, piece_hash, piece_length):
         while len(buffer) >= 4:
             msg_len = struct.unpack('!I', buffer[:4])[0]
             if len(buffer) < 4 + msg_len:
-                print(f"Not enough data for the full message yet , bugger len :{len(buffer)}")
+                # print(f"Not enough data for the full message yet , bugger len :{len(buffer)}")
                 break # Not enough data for the full message yet
 
             message_id = buffer[4] if msg_len > 0 else None
