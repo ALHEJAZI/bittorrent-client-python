@@ -623,7 +623,7 @@ BLOCK_SIZE = 16384
 PIPELINE_SIZE = 5
 
 def download_piece(sock, piece_index, piece_hash, piece_length):
-    print(f"Starting pipelined download for piece {piece_index}...")
+    print(f"Starting pipelined download for piece {piece_index}... wiht piece_length : {piece_length}" )
 
     am_i_choked = True
     # Use a dictionary to store blocks, keyed by their offset. This handles out-of-order delivery.
