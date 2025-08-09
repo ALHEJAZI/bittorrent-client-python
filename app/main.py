@@ -864,28 +864,6 @@ def main():
                         continue
             except (socket.timeout, ConnectionRefusedError, OSError) as e:
                     print(f"Failed to connect to peer {peer_ip}:{peer_port}. Reason: {e}")
-#
-        # peer_ip = sys.argv[2]
-        # peer_port = int(sys.argv[3])
-        # torrent_file_path = sys.argv[4]
-        # piece_index = int(sys.argv[5])
-
-        # torrent_info = parse_torrent_info_from_file(torrent_file_path)
-        # if torrent_info is None:
-        #     print("Failed to parse torrent file.", file=sys.stderr)
-        #     sys.exit(1)
- #
-        # info_hash = torrent_info["info_hash"]
-        # piece_length = torrent_info["piece_length"]
-        # piece_hashes = torrent_info["piece_hashes"]
-
-        # # Create a socket and connect to the peer
-        # sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-        # sock.connect((peer_ip, peer_port))
-
-        # # Perform the handshake
-        # peer_id = b"12345678901234567890"
-
     elif command == "info":
         if len(sys.argv) < 3:
             print("Usage: python main.py info <torrent_file_path>", file=sys.stderr)
@@ -921,6 +899,7 @@ def main():
             sys.exit(1)
         peer_ip = peer_info[0]
         peer_port = int(peer_info[1])
+
         
         torrent_info = parse_torrent_info_from_file(torrent_file_path)
         if torrent_info is None:
@@ -929,8 +908,8 @@ def main():
 
         info_hash = torrent_info["info_hash"]
         peer_id = b"12345678901234567890"  # Example peer ID, should be 20 bytes long
-
-        print(perform_handshake(peer_ip, peer_port, info_hash, peer_id))
+        with socket.create_connection((peer_ip, peer_port) , timeout=15) as sock:
+            print(perform_handshake(sock, info_hash, peer_id))
     else:
         raise NotImplementedError(f"Unknown command {command}")
 
