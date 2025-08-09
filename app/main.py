@@ -774,8 +774,8 @@ def main():
         # e.g., download_piece -o /tmp/test-piece sample.torrent 0
         output_file_path = sys.argv[3]
         torrent_file_path = sys.argv[4]
-        # piece_index = int(sys.argv[5])
-        piece_index = 12 
+        piece_index = int(sys.argv[5])
+        # piece_index = 12 
         #
         # Step 2: Parse Torrent Info
         torrent_info_from_tracker = get_torrent_info_from_tracker(torrent_file_path) # returen also the info_dict
@@ -788,11 +788,36 @@ def main():
         if torrent_parsed_info is None:
             print("Failed to parse torrent info from file.", file=sys.stderr)
             sys.exit(1)
-#
+#           
+        total_length = torrent_parsed_info[b'length']
         piece_length = torrent_parsed_info["piece_length"]
-        tracker_url = torrent_parsed_info["tracker_url"]
         piece_hashes = torrent_parsed_info["piece_hashes"]
         info_hash = torrent_parsed_info["info_hash"]
+
+        # --- The New Logic to Calculate the Correct Piece Size ---
+        # 1. Calculate the total number of pieces in the torrent
+        #    The formula (total_length + piece_length - 1) // piece_length is a common
+        #    way to do integer ceiling division.
+        num_pieces = len(piece_hashes) // 20
+
+        # 2. Check if the requested piece is the last one
+        if piece_index == num_pieces - 1:
+            # This is the last piece. We must calculate its special size.
+            last_piece_length = total_length % piece_length
+    
+            # An edge case: if the file size is a perfect multiple of the piece size,
+            # the remainder will be 0. In this case, the last piece is a full piece.
+            if last_piece_length == 0:
+                target_piece_length = piece_length
+            else:
+                target_piece_length = last_piece_length
+    
+            print(f"Target is the last piece. Calculated length: {target_piece_length}")
+        else:
+        # This is a normal, full-sized piece
+            target_piece_length = piece_length
+
+        # ... inside your peer connection loop ...
         
         peers = torrent_info_from_tracker["peers"]
         if not peers:  
@@ -803,7 +828,6 @@ def main():
         target_peer = peers[0] # Let's just try the first peer
         peer_ip, peer_port = target_peer
 
-        all_right = False
         for p in peers:
             peer_ip, peer_port = p
             try:
@@ -819,7 +843,7 @@ def main():
                     # Get the specific piece hash and length for the requested piece
                     target_piece_hash = piece_hashes[piece_index]
 
-                    target_piece_length = piece_length # this must be calculated for the last piece 
+                    # target_piece_length = piece_length # this must be calculated for the last piece 
 
                     # Download the piece
                     downloaded_data = download_piece(sock, piece_index, target_piece_hash, target_piece_length)
