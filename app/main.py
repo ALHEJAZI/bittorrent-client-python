@@ -4,6 +4,7 @@ import struct
 import sys
 import hashlib
 import os
+import urllib.parse
 
 # import bencodepy #- available if you need it!
 import requests #- available if you need it!
@@ -865,6 +866,48 @@ def download_torrent(output_file, torrent_file):
         
     print(f"File downloaded successfully to {output_file}.")
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+# Magnet Links 
+#1 magnet_parse
+def magnet_link_parse(magnet_link):
+    """
+    Args:
+        magnet_link (str): The URL of the magnet_link
+    Returns:
+        dict: The torrent info from the parse linke.
+    """
+
+    magnet_link_dict = {}
+    magnet_link_parts = magnet_link.split("&")
+    for mlp in magnet_link_parts:
+        k,v = mlp.split("=")
+        magnet_link_dict[k] = v
+
+    # Use the unquote() function to decode it
+    magnet_link_dict['tr'] = urllib.parse.unquote(magnet_link_dict['tr'])
+    magnet_link_dict["magnet:?xt"] = {
+        "urn":magnet_link_dict["magnet:?xt"].split(":")[1],
+        "info_hash":magnet_link_dict["magnet:?xt"].split(":")[2]
+        }
+    
+    # print(magnet_link_dict)
+    return magnet_link_dict
+
+
+
+
 def main():
     if len(sys.argv) < 1:
         print("Usage: python main.py <command> [args]", file=sys.stderr)
@@ -1047,6 +1090,19 @@ def main():
         peer_id = b"12345678901234567890"  # Example peer ID, should be 20 bytes long
         with socket.create_connection((peer_ip, peer_port) , timeout=15) as sock:
             print(perform_handshake(sock, info_hash, peer_id))
+
+
+
+
+
+
+
+    elif command == "magnet_parse":
+        magnet_link = sys.argv[2]
+        d = magnet_link_parse(magnet_link)
+        print(f"Tracker URL: {d['tr']}" )
+        print(f"Info Hash: {d['magnet:?xt']['info_hash']}")
+
     else:
         raise NotImplementedError(f"Unknown command {command}")
 
