@@ -740,6 +740,130 @@ def perform_handshake(sock, info_hash, our_peer_id):
         print("The 'socket' module is not available. Please ensure you are running this in an environment that supports sockets.", file=sys.stderr)
         return False
 
+def has_piece(bitfield, piece_index):
+    """
+    Checks if a peer's bitfield indicates they have a specific piece.
+    """
+    byte_index = piece_index // 8
+    bit_index = piece_index % 8
+    
+    if byte_index >= len(bitfield):
+        return False
+        
+    # Check if the specific bit is set in the byte
+    return (bitfield[byte_index] >> (7 - bit_index)) & 1
+
+def download_torrent(output_file, torrent_file):
+    # --- 1. INITIALIZATION ---
+    print(f"Downloading {torrent_file} to {output_file}")
+    
+    # with open(torrent_file, "rb") as f:
+    #     bencoded_data = f.read()
+    
+    # decoded_data = decode_bencode(bencoded_data)
+    # info_dict = decoded_data[b'info']
+    
+    torrent_info_from_tracker = get_torrent_info_from_tracker(torrent_file) #
+
+    if torrent_info_from_tracker is None:
+        print("Failed to get torrent info from tracker.", file=sys.stderr)
+        sys.exit(1)
+        # Step 3: Extract Info Hash, Piece Length, Tracker URL, and Piece Hashes
+    torrent_parsed_info = torrent_info_from_tracker["info_dict"]
+    if torrent_parsed_info is None:
+        print("Failed to parse torrent info from file.", file=sys.stderr)
+        sys.exit(1)
+#           
+    # Get metadata
+    total_length = torrent_parsed_info['length']
+    piece_length = torrent_parsed_info["piece_length"]
+    piece_hashes = torrent_parsed_info["piece_hashes"]
+    info_hash = torrent_parsed_info["info_hash"]
+    num_pieces = len(piece_hashes)
+    our_peer_id = os.urandom(20)
+
+    # total_length = info_dict[b'length']
+    # piece_length = info_dict[b'piece length']
+    # pieces_blob = info_dict[b'pieces']
+    # piece_hashes = [pieces_blob[i : i + 20] for i in range(0, len(pieces_blob), 20)]
+    # num_pieces = len(piece_hashes)
+    # our_peer_id = b'-PY0001-123456789012'
+    
+    # Calculate Info Hash
+    # bencoded_info = encode_bencode(info_dict)
+    # info_hash = hashlib.sha1(bencoded_info).digest()
+
+    # Get peer list from tracker
+    peers = torrent_info_from_tracker["peers"]
+    if not peers:  
+        print("No peers found in the torrent info.", file=sys.stderr)
+        sys.exit(1)
+    
+
+    # peers = get_peers(decoded_data, info_hash, our_peer_id)
+
+    # --- 2. THE MAIN DOWNLOAD LOOP ---
+    # Create a "work queue" of piece indices and a place to store downloaded data
+    needed_pieces = list(range(num_pieces))
+    downloaded_pieces = [None] * num_pieces
+    
+    # We will try to download pieces in order for simplicity
+    for piece_index in range(num_pieces):
+        print(f"Searching for a peer for piece {piece_index}...")
+        
+        # 3. Find a peer that has this piece
+        for peer_ip, peer_port in peers:
+            try:
+                with socket.create_connection((peer_ip, peer_port), timeout=3) as sock:
+                    # a. Handshake
+                    remote_peer_id = perform_handshake(sock, info_hash, our_peer_id)
+                    if not remote_peer_id: continue
+
+                    # b. Wait for and parse the bitfield
+                    # A real client would do this in the message loop, but we simplify
+                    # by expecting it to be the first message.
+                    buffer = sock.recv(4096)
+                    message_id = buffer[4] if len(buffer) > 4 else None
+                    if message_id == 5: # Bitfield
+                        peer_bitfield = buffer[5:]
+                        if has_piece(peer_bitfield, piece_index):
+                            print(f"Peer {peer_ip} has piece {piece_index}. Starting download.")
+                            
+                            # c. Calculate the correct length for this piece
+                            if piece_index == num_pieces - 1:
+                                target_piece_length = total_length % piece_length or piece_length
+                            else:
+                                target_piece_length = piece_length
+                            
+                            # d. Download the piece
+                            piece_data = download_piece(sock, piece_index, piece_hashes[piece_index], target_piece_length)
+                            
+                            if piece_data:
+                                downloaded_pieces[piece_index] = piece_data
+                                # Success! Break the peer loop and move to the next piece
+                                break 
+                            else:
+                                print(f"Download from {peer_ip} failed. Trying next peer.")
+                        else:
+                            print(f"Peer {peer_ip} does not have piece {piece_index}. Trying next peer.")
+                    else:
+                        print("Peer did not send bitfield first. Trying next peer.")
+
+            except (socket.timeout, ConnectionRefusedError, OSError) as e:
+                print(f"Failed to connect to {peer_ip}:{peer_port}. Reason: {e}")
+        
+        if downloaded_pieces[piece_index] is None:
+            print(f"Could not download piece {piece_index} from any peer.")
+            return # Abort the whole download if one piece fails
+
+    # --- 4. ASSEMBLE AND SAVE THE FILE ---
+    print("All pieces downloaded. Assembling file...")
+    full_file_data = b''.join(downloaded_pieces)
+
+    with open(output_file, "wb") as f:
+        f.write(full_file_data)
+        
+    print(f"File downloaded successfully to {output_file}.")
 
 def main():
     if len(sys.argv) < 1:
@@ -881,6 +1005,18 @@ def main():
             piece_hashes_str += piece_hash.hex() + "\n"
         print(f"Piece Hashes:\n{piece_hashes_str}", end='')
         
+    
+    elif command == "download":
+        if len(sys.argv) < 3:
+            print("Usage: python main.py download_piece <peer_ip> <peer_port> <torrent_file_path> <piece_index>", file=sys.stderr)
+            sys.exit(1)
+        
+        # Step 1: Parse Arguments
+        # e.g., download_piece -o /tmp/test-piece sample.torrent 0
+        output_file_path = sys.argv[2]
+        torrent_file_path = sys.argv[3]
+        download_torrent(output_file_path, torrent_file_path)
+
     elif command == "peers":
         if len(sys.argv) < 3:
             print("Usage: python main.py peers <torrent_file_path>", file=sys.stderr)
