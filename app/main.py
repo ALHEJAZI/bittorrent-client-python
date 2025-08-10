@@ -1014,6 +1014,7 @@ def main():
         # Step 1: Parse Arguments
         # e.g., download_piece -o /tmp/test-piece sample.torrent 0
         output_file_path = sys.argv[2]
+        print(output_file_path)
         torrent_file_path = sys.argv[3]
         download_torrent(output_file_path, torrent_file_path)
 
